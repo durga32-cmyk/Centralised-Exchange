@@ -1,9 +1,9 @@
 const { Client } = require('pg');
 
 async function testDbConnection() {
-    console.log('🔍 Testing API Database Connection...');
+    console.log('🔍 Testing Database Connection...');
     
-    const client = new Client({
+    const pgClient = new Client({
         user: 'your_user',
         host: 'localhost',
         database: 'my_database',
@@ -12,41 +12,64 @@ async function testDbConnection() {
     });
     
     try {
-        await client.connect();
-        console.log('✅ API can connect to PostgreSQL');
+        await pgClient.connect();
+        console.log('✅ Connected to PostgreSQL');
         
-        // Test klines query
-        const query = `SELECT * FROM klines_1m WHERE bucket >= $1 AND bucket <= $2`;
-        const startTime = new Date(1760350000 * 1000);
-        const endTime = new Date(1760360000 * 1000);
+        // Check if sol_usdc_prices table exists
+        const tableCheck = await pgClient.query(`
+            SELECT EXISTS (
+                SELECT FROM information_schema.tables 
+                WHERE table_name = 'sol_usdc_prices'
+            );
+        `);
         
-        console.log(`📊 Testing query: ${query}`);
-        console.log(`📅 Time range: ${startTime} to ${endTime}`);
+        console.log('📊 sol_usdc_prices table exists:', tableCheck.rows[0].exists);
         
-        const result = await client.query(query, [startTime, endTime]);
-        console.log(`📈 Query result: ${result.rows.length} records`);
-        
-        if (result.rows.length > 0) {
-            console.log('📊 Sample record:', result.rows[0]);
-        } else {
-            console.log('❌ No records found in time range');
+        if (tableCheck.rows[0].exists) {
+            // Check if there's any data
+            const dataCheck = await pgClient.query('SELECT COUNT(*) FROM sol_usdc_prices');
+            console.log('📈 Records in sol_usdc_prices:', dataCheck.rows[0].count);
             
-            // Check what data exists
-            const allData = await client.query(`SELECT * FROM klines_1m ORDER BY bucket DESC LIMIT 5`);
-            console.log('📊 Recent klines data:');
-            allData.rows.forEach((row, i) => {
-                console.log(`   ${i + 1}. ${row.bucket} - O:${row.open} H:${row.high} L:${row.low} C:${row.close} V:${row.volume}`);
-            });
+            // Show recent trades
+            const recentTrades = await pgClient.query(`
+                SELECT * FROM sol_usdc_prices 
+                ORDER BY time DESC 
+                LIMIT 5
+            `);
+            
+            if (recentTrades.rows.length > 0) {
+                console.log('📊 Recent trades:');
+                recentTrades.rows.forEach((trade, i) => {
+                    console.log(`   ${i + 1}. ${trade.time} - ${trade.price} (${trade.volume})`);
+                });
+            } else {
+                console.log('❌ No trades found in sol_usdc_prices table');
+            }
+        }
+        
+        // Check klines tables
+        const klinesCheck = await pgClient.query(`
+            SELECT table_name 
+            FROM information_schema.tables 
+            WHERE table_name LIKE 'klines_%'
+        `);
+        
+        console.log('📊 Klines tables:', klinesCheck.rows.map(r => r.table_name));
+        
+        if (klinesCheck.rows.length > 0) {
+            // Check klines_1m data
+            const klines1m = await pgClient.query('SELECT COUNT(*) FROM klines_1m');
+            console.log('📈 Records in klines_1m:', klines1m.rows[0].count);
         }
         
     } catch (error) {
-        console.error('❌ API database connection failed:', error.message);
-        console.log('💡 Solutions:');
+        console.error('❌ Database connection failed:', error.message);
+        console.log('\n💡 Possible solutions:');
         console.log('   1. Start PostgreSQL service');
-        console.log('   2. Check database credentials');
-        console.log('   3. Verify database exists');
+        console.log('   2. Create database: CREATE DATABASE my_database;');
+        console.log('   3. Check credentials in db/src/index.ts');
     } finally {
-        await client.end();
+        await pgClient.end();
     }
 }
 

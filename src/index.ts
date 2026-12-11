@@ -1,205 +1,142 @@
-export const CREATE_ORDER = "CREATE_ORDER";
-export const CANCEL_ORDER = "CANCEL_ORDER";
-export const ON_RAMP = "ON_RAMP";
-export const GET_OPEN_ORDERS = "GET_OPEN_ORDERS";
-export const GET_TICKERS = "GET_TICKERS";
-export const GET_DEPTH = "GET_DEPTH";
-export const GET_BALANCES = "GET_BALANCES";
+import { RawData, WebSocket, WebSocketServer } from "ws";
+import { UserManager } from "./UserManager";
+import { TicketStore } from "./TicketStore";
 
-export type MessageToEngine =
-  | {
-    type: typeof CREATE_ORDER;
-    data: {
-      market: string;
-      price: string;
-      quantity: string;
-      side: "buy" | "sell";
-      userId: string;
-    };
-  }
-  | {
-    type: typeof CANCEL_ORDER;
-    data: {
-      orderId: string;
-      market: string;
-      userId: string;
-    };
-  }
-  | {
-    type: typeof ON_RAMP;
-    data: {
-      amount: string;
-      userId: string;
-      txnId?: string;
-    };
-  }
-  | {
-    type: typeof GET_DEPTH;
-    data: {
-      market: string;
-    };
-  }
-  | {
-    type: typeof GET_OPEN_ORDERS;
-    data: {
-      userId: string;
-      market: string;
-    };
-  }
-  | {
-    type: typeof GET_TICKERS;
-    data: {
-      market?: string;
-    };
-  }
-  | {
-    type: typeof GET_BALANCES;
-    data: {
-      userId: string;
-    };
-  };
+const WS_PORT = Number(process.env.WS_PORT) || 3001;
+const AUTH_MESSAGE_MAX_BYTES = 1024;
+const CONNECTION_WINDOW_MS = 60_000;
+const MAX_CONNECTIONS_PER_WINDOW = 60;
 
-export type OpenOrder = {
-  orderId: string;
-  executedQty: number;
-  price: string;
-  quantity: string;
-  side: "buy" | "sell";
-  userId: string;
-  timestamp: number;
+const connectionCounters = new Map<string, { count: number; resetAt: number }>();
+
+type TicketMessage = {
+    ticket?: string;
+    method?: string;
+    params?: {
+        ticket?: string;
+    };
 };
 
-export type MessageToApi =
-  | {
-    type: "DEPTH";
-    payload: {
-      bids: [string, string][];
-      asks: [string, string][];
-    };
-  }
-  | {
-    type: "ORDER_PLACED";
-    payload: {
-      orderId: string;
-      executedQty: number;
-      fills: {
-        price: string;
-        qty: number;
-        tradeId: number;
-      }[];
-    };
-  }
-  | {
-    type: "ORDER_CANCELLED";
-    payload: {
-      orderId: string;
-      executedQty: number;
-      remainingQty: number;
-    };
-  }
-  | {
-    type: "OPEN_ORDERS";
-    payload: OpenOrder[];
-  }
-  | {
-    type: "TICKERS";
-    payload: {
-      firstPrice: string;
-      high: string;
-      lastPrice: string;
-      low: string;
-      priceChange: string;
-      priceChangePercent: string;
-      quoteVolume: string;
-      symbol: string;
-      trades: string;
-      volume: string;
-    }[];
-  }
-  | {
-    type: "ON_RAMP_SUCCESS";
-    payload: {
-      userId: string;
-      amount: number;
-    };
-  }
-  | {
-    type: "ON_RAMP_FAILURE";
-    payload: {
-      userId: string;
-      error: string;
-    };
-  }
-  | {
-    type: "BALANCES";
-    payload: {
-      userId: string;
-      balances: Record<string, { available: number; locked: number }>;
-    };
-  }
-  | {
-    type: "ORDER_REJECTED";
-    payload: {
-      orderId?: string;
-      reason: string;
-    };
-  }
-  | {
-    type: "CANCEL_ORDER_REJECTED";
-    payload: {
-      error: string;
-    };
-  };
+function rawDataByteLength(rawMessage: RawData) {
+    if (typeof rawMessage === "string") {
+        return Buffer.byteLength(rawMessage);
+    }
 
-export type MessageFromOrderbook = MessageToApi;
+    if (Array.isArray(rawMessage)) {
+        return rawMessage.reduce((sum, part) => sum + part.length, 0);
+    }
 
-export type TickerUpdateMessage = {
-  stream: string;
-  data: {
-    lastPrice?: string;
-    high?: string;
-    low?: string;
-    volume?: string;
-    quoteVolume?: string;
-    symbol?: string;
-    priceChange?: string;
-    priceChangePercent?: string;
-    firstPrice?: string;
-    trades?: string;
-    id: number;
-    e: "ticker";
-  };
-};
+    if (rawMessage instanceof ArrayBuffer) {
+        return rawMessage.byteLength;
+    }
 
-export type DepthUpdateMessage = {
-  stream: string;
-  data: {
-    b?: [string, string][];
-    a?: [string, string][];
-    e: "depth";
-    // When true, `b`/`a` are the FULL book (replace local state), not a delta.
-    // Absent/false means an incremental update (merge; qty "0" removes a level).
-    snapshot?: boolean;
-  };
-};
+    return rawMessage.length;
+}
 
-export type TradeUpdateMessage = {
-  stream: string;
-  data: {
-    e: "trade";
-    id: number;
-    price: string;
-    quantity: string;
-    quoteQuantity: string;
-    timestamp: number;
-    isBuyerMaker: boolean;
-    symbol: string;
-  };
-};
+function rawDataToString(rawMessage: RawData) {
+    if (typeof rawMessage === "string") {
+        return rawMessage;
+    }
 
-export type WsMessage =
-  | TickerUpdateMessage
-  | DepthUpdateMessage
-  | TradeUpdateMessage;
+    if (Array.isArray(rawMessage)) {
+        return (rawMessage as Buffer[]).map((part) => part.toString()).join("");
+    }
 
-export type OutgoingMessage = WsMessage;
+    if (rawMessage instanceof ArrayBuffer) {
+        return Buffer.from(rawMessage).toString();
+    }
+
+    return rawMessage.toString();
+}
+
+function getClientIp(req: any) {
+    const forwarded = req?.headers?.["x-forwarded-for"];
+    if (typeof forwarded === "string" && forwarded.length > 0) {
+        return forwarded.split(",")[0]?.trim() || "unknown";
+    }
+    return req?.socket?.remoteAddress || "unknown";
+}
+
+function checkConnectionLimit(ip: string) {
+    const now = Date.now();
+    const current = connectionCounters.get(ip);
+
+    if (!current || current.resetAt <= now) {
+        connectionCounters.set(ip, {
+            count: 1,
+            resetAt: now + CONNECTION_WINDOW_MS,
+        });
+        return true;
+    }
+
+    current.count += 1;
+    return current.count <= MAX_CONNECTIONS_PER_WINDOW;
+}
+
+const wss = new WebSocketServer({ port: WS_PORT });
+
+wss.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+        console.error(`❌ Port ${WS_PORT} is already in use. Is another WS instance running?`);
+        console.error(`   Try: kill $(lsof -t -i:${WS_PORT}) or restart your terminal.`);
+    } else {
+        console.error("WebSocketServer error:", err);
+    }
+    process.exit(1);
+});
+
+const DEBUG = process.env.NODE_ENV !== "production";
+
+wss.on("connection", (ws, req) => {
+    if (DEBUG) console.log("New WebSocket connection");
+
+    const clientIp = getClientIp(req);
+    if (!checkConnectionLimit(clientIp)) {
+        ws.send(JSON.stringify({ error: "Too many connection attempts" }));
+        ws.close(4008, "Rate limit exceeded");
+        return;
+    }
+
+    UserManager.getInstance().addUser(ws, "guest");
+
+    ws.on("message", async (rawMessage) => {
+        try {
+            if (rawDataByteLength(rawMessage) > AUTH_MESSAGE_MAX_BYTES) {
+                ws.send(JSON.stringify({ error: "Payload too large" }));
+                return;
+            }
+
+            const parsedMessage: TicketMessage = JSON.parse(rawDataToString(rawMessage));
+            const ticket = parsedMessage.ticket || parsedMessage.params?.ticket;
+
+            if (parsedMessage.method === "AUTH" && ticket) {
+                if (!/^[0-9a-fA-F-]{36}$/.test(ticket)) {
+                    ws.send(JSON.stringify({ error: "Invalid ticket format" }));
+                    return;
+                }
+
+                const payload = await TicketStore.getInstance().consume(ticket);
+                if (!payload) {
+                    ws.send(JSON.stringify({ error: "Invalid or expired ticket" }));
+                    return;
+                }
+
+                // Upgrade the connection's authId from 'guest' to the real userId
+                UserManager.getInstance().upgradeUserId(ws, payload.userId);
+
+                ws.send(JSON.stringify({
+                    type: "AUTH_SUCCESS",
+                    userId: payload.userId,
+                }));
+            }
+        } catch (error) {
+            console.error("WS message error:", (error as Error).message);
+            ws.send(JSON.stringify({ error: "Invalid message payload" }));
+        }
+    });
+
+    ws.on("close", () => {
+        if (DEBUG) console.log(`WS closed: ip=${clientIp}`);
+    });
+});
+

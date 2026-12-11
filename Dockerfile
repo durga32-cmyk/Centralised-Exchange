@@ -1,31 +1,36 @@
-# ── Stage 1: Build ──
+# ── Stage 1: Dependencies ──
+FROM node:18-alpine AS deps
+WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+# ── Stage 2: Build ──
 FROM node:18-alpine AS builder
-WORKDIR /build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY frontend/ .
+# NEXT_PUBLIC_* vars are inlined at build time — they MUST be present here,
+# not at runtime. docker-compose passes them as build args.
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_WS_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV BUILD_STANDALONE=true
+RUN npm run build
 
-# Copy shared package first (dependency)
-COPY shared/package.json shared/tsconfig.json ./shared/
-COPY shared/src ./shared/src
-RUN cd shared && npm install && npm run build
-
-# Copy engine package
-COPY engine/package.json engine/package-lock.json ./engine/
-RUN cd engine && npm install
-
-COPY engine/tsconfig.json ./engine/
-COPY engine/src ./engine/src
-RUN cd engine && npm run build
-
-# ── Stage 2: Runtime ──
+# ── Stage 3: Runtime ──
 FROM node:18-alpine
 WORKDIR /app
 
-COPY --from=builder /build/shared/dist /shared/dist
-COPY --from=builder /build/shared/package.json /shared/
-COPY --from=builder /build/engine/dist ./dist
-COPY --from=builder /build/engine/node_modules ./node_modules
-COPY --from=builder /build/engine/package.json ./
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 
+# Copy built assets
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 
-ENV WITH_SNAPSHOT=true
+EXPOSE 3005
 
-CMD ["node", "dist/index.js"]
+CMD ["node", "server.js"]

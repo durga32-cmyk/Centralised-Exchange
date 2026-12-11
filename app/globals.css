@@ -1,0 +1,367 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════════
+   BACKPACK EXCHANGE — GLOBAL DESIGN SYSTEM
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ─── Reset ─── */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* ─── CSS Custom Properties (Backpack Palette) ─── */
+:root {
+  /* ── Backpack dark palette ──
+     Deep, NEUTRAL near-black (no blue-gray tint = not "washed out"),
+     crisp low-contrast borders, and vivid buy/sell accents. */
+
+  /* Backgrounds — elevation layers */
+  --bg-primary:    #09090B;   /* app / header background (near-black) */
+  --bg-secondary:  #0F0F13;   /* panels */
+  --bg-tertiary:   #16161B;   /* segmented controls, chips */
+  --bg-card:       #121216;   /* cards */
+  --bg-hover:      #1C1C22;   /* row / control hover */
+  --bg-active:     #24242B;   /* pressed / selected */
+  --bg-input:      #0C0C0F;   /* inputs (deep, inset feel) */
+
+  /* Borders — subtle but defined */
+  --border:        #212127;
+  --border-light:  #2C2C34;
+  --border-active: #45454F;
+
+  /* Accent — Buy (green) */
+  --green:         #3FD08B;
+  --green-hover:   #53DE9C;
+  --green-bg:      rgba(63, 208, 139, 0.12);
+  --green-bg-strong: rgba(63, 208, 139, 0.22);
+
+  /* Accent — Sell (red) */
+  --red:           #EA4B57;
+  --red-hover:     #F26069;
+  --red-bg:        rgba(234, 75, 87, 0.12);
+  --red-bg-strong: rgba(234, 75, 87, 0.22);
+
+  --blue:          #4A72FF;
+  --blue-hover:    #6285FF;
+  --blue-bg:       rgba(74, 114, 255, 0.12);
+
+  --purple:        #7B61FF;
+  --yellow:        #FCD535;
+  --orange:        #F0B90B;
+
+  /* Text */
+  --text-primary:   #ECECEE;
+  --text-secondary: #8A8A94;
+  --text-tertiary:  #5C5C66;
+  --text-disabled:  #3F3F47;
+  --text-inverse:   #09090B;
+}
+
+/* ─── Light Theme ─── */
+[data-theme="light"] {
+  --bg-primary:    #FFFFFF;
+  --bg-secondary:  #F7F8FA;
+  --bg-tertiary:   #EEF0F3;
+  --bg-card:       #FFFFFF;
+  --bg-hover:      #EDEFF2;
+  --bg-active:     #E2E5EA;
+  --bg-input:      #F3F4F6;
+  --border:        #E4E6EB;
+  --border-light:  #D4D7DE;
+  --border-active: #AEB2BC;
+  --green:         #17B77D;
+  --green-hover:   #12A06C;
+  --green-bg:      rgba(23, 183, 125, 0.10);
+  --green-bg-strong: rgba(23, 183, 125, 0.18);
+  --red:           #E14653;
+  --red-hover:     #CC3B48;
+  --red-bg:        rgba(225, 70, 83, 0.10);
+  --red-bg-strong: rgba(225, 70, 83, 0.18);
+  --blue:          #3E6AF0;
+  --blue-hover:    #305BD8;
+  --blue-bg:       rgba(62, 106, 240, 0.10);
+  --purple:        #6B54E8;
+  --yellow:        #E0A800;
+  --orange:        #E08600;
+  --text-primary:   #14161A;
+  --text-secondary: #5B6270;
+  --text-tertiary:  #8A909C;
+  --text-disabled:  #B0B4BC;
+  --text-inverse:   #FFFFFF;
+}
+
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'Roboto', sans-serif;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  font-feature-settings: 'tnum' on, 'lnum' on;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-light);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-active);
+}
+
+/* ─── Selection ─── */
+::selection {
+  background-color: rgba(41, 98, 255, 0.3);
+  color: var(--text-primary);
+}
+
+/* ─── Focus ─── */
+*:focus-visible {
+  outline: 1px solid var(--blue);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
+/* ─── Transitions ─── */
+button, a, input, select, textarea {
+  transition: all 0.12s ease;
+}
+
+/* ─── Disabled ─── */
+button:disabled, input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ─── Number Input Spinners (remove) ─── */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   CUSTOM UTILITIES
+   ═══════════════════════════════════════════════════════════════ */
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   ANIMATIONS
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ─── Price Flash (Green) ─── */
+@keyframes flashGreen {
+  0%   { background-color: rgba(14, 203, 129, 0.25); }
+  100% { background-color: transparent; }
+}
+
+.flash-green {
+  animation: flashGreen 0.6s ease-out;
+}
+
+/* ─── Price Flash (Red) ─── */
+@keyframes flashRed {
+  0%   { background-color: rgba(246, 70, 93, 0.25); }
+  100% { background-color: transparent; }
+}
+
+.flash-red {
+  animation: flashRed 0.6s ease-out;
+}
+
+/* ─── Shimmer Loading ─── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.loading-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-secondary) 0%,
+    var(--bg-tertiary) 50%,
+    var(--bg-secondary) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* ─── Ticker Tape Scroll ─── */
+@keyframes tickerScroll {
+  0%   { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-scroll {
+  animation: tickerScroll 30s linear infinite;
+}
+
+.ticker-scroll:hover {
+  animation-play-state: paused;
+}
+
+/* ─── Fade In ─── */
+@keyframes fadeIn {
+  0%   { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.15s ease-out;
+}
+
+/* ─── Slide Up ─── */
+@keyframes slideUp {
+  0%   { transform: translateY(4px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.animate-slide-up {
+  animation: slideUp 0.2s ease-out;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   COMPONENT BASE STYLES
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ─── Percentage Slider ─── */
+.slider-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  position: relative;
+  cursor: pointer;
+}
+
+.slider-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.1s ease;
+}
+
+.slider-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid;
+  background: var(--bg-primary);
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  transition: box-shadow 0.15s ease;
+}
+
+.slider-thumb:hover {
+  box-shadow: 0 0 0 4px rgba(14, 203, 129, 0.15);
+}
+
+.slider-thumb:active {
+  cursor: grabbing;
+  box-shadow: 0 0 0 6px rgba(14, 203, 129, 0.2);
+}
+
+.slider-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border);
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: background 0.15s ease;
+}
+
+.slider-dot.active {
+  background: currentColor;
+}
+
+/* ─── Sentiment Bar ─── */
+.sentiment-bar {
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  display: flex;
+}
+
+.sentiment-bar .bid-fill {
+  background: var(--green);
+  transition: width 0.3s ease;
+}
+
+.sentiment-bar .ask-fill {
+  background: var(--red);
+  transition: width 0.3s ease;
+}
+
+/* ─── Bottom Panel Resize Handle ─── */
+.resize-handle {
+  height: 4px;
+  cursor: ns-resize;
+  background: transparent;
+  transition: background 0.15s ease;
+  position: relative;
+}
+
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.15s ease;
+}
+
+.resize-handle:hover {
+  background: var(--bg-hover);
+}
+
+.resize-handle:hover::after {
+  background: var(--border-active);
+}
